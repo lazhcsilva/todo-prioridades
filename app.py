@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk, Pango
 
-PRIORIDADES = ("1", "2", "3")
+PRIORIDADES = tuple(str(numero) for numero in range(1, 11))
 FILTROS_PRAZO = ("Todos os prazos", "Vence hoje", "Atrasados")
 
 
@@ -28,24 +28,36 @@ class Tarefas:
         self.caminho = caminho
         with closing(sqlite3.connect(self.caminho)) as conexao, conexao:
             conexao.execute("BEGIN IMMEDIATE")
-            conexao.execute("""
-                CREATE TABLE IF NOT EXISTS tarefas (
+            versao = conexao.execute("PRAGMA user_version").fetchone()[0]
+            if versao >= 1:
+                return
+
+            colunas = {coluna[1] for coluna in conexao.execute("PRAGMA table_info(tarefas)")}
+            if colunas:
+                conexao.execute("ALTER TABLE tarefas RENAME TO tarefas_anteriores")
+
+            conexao.execute(f"""
+                CREATE TABLE tarefas (
                     id INTEGER PRIMARY KEY,
                     titulo TEXT NOT NULL,
-                    prioridade INTEGER NOT NULL CHECK (prioridade BETWEEN 0 AND 2),
+                    prioridade INTEGER NOT NULL CHECK (prioridade BETWEEN 0 AND {len(PRIORIDADES) - 1}),
                     concluida INTEGER NOT NULL DEFAULT 0 CHECK (concluida IN (0, 1)),
                     descricao TEXT NOT NULL DEFAULT '',
                     data_criacao TEXT,
                     prazo TEXT
                 )
             """)
-            colunas = {coluna[1] for coluna in conexao.execute("PRAGMA table_info(tarefas)")}
-            if "descricao" not in colunas:
-                conexao.execute("ALTER TABLE tarefas ADD COLUMN descricao TEXT NOT NULL DEFAULT ''")
-            if "data_criacao" not in colunas:
-                conexao.execute("ALTER TABLE tarefas ADD COLUMN data_criacao TEXT")
-            if "prazo" not in colunas:
-                conexao.execute("ALTER TABLE tarefas ADD COLUMN prazo TEXT")
+            if colunas:
+                descricao = "descricao" if "descricao" in colunas else "''"
+                criacao = "data_criacao" if "data_criacao" in colunas else "NULL"
+                prazo = "prazo" if "prazo" in colunas else "NULL"
+                conexao.execute(f"""
+                    INSERT INTO tarefas (id, titulo, prioridade, concluida, descricao, data_criacao, prazo)
+                    SELECT id, titulo, prioridade, concluida, {descricao}, {criacao}, {prazo}
+                    FROM tarefas_anteriores
+                """)
+                conexao.execute("DROP TABLE tarefas_anteriores")
+            conexao.execute("PRAGMA user_version = 1")
 
     def executar(self, sql, parametros=()):
         with closing(sqlite3.connect(self.caminho)) as conexao, conexao:
