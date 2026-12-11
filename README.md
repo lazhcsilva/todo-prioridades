@@ -2,6 +2,25 @@
 
 Aplicativo desktop Linux em Python e GTK 3. Crie, edite, conclua, reabra e exclua cards. Cada card tem título, descrição opcional, prioridade de 1 a 10 e data de criação preenchida automaticamente. Os cards pendentes vêm primeiro, com a prioridade 1 no topo. Use os filtros para selecionar o status e a prioridade. Cards de versões anteriores exibem a data como não registrada.
 
+## Instalação no Linux
+
+Você precisa de uma sessão gráfica Linux, Python 3.9 ou superior, PyGObject e GTK 3. No Debian ou Ubuntu, instale as dependências e baixe o projeto:
+
+```bash
+sudo apt install git python3 python3-gi gir1.2-gtk-3.0
+git clone https://github.com/lazhcsilva/todo-prioridades.git
+cd todo-prioridades
+/usr/bin/python3 instalar.py
+```
+
+Se baixar pelo botão **Code → Download ZIP** do GitHub, extraia o arquivo, abra um terminal na pasta extraída e execute `/usr/bin/python3 instalar.py`.
+
+Depois, procure **Tarefas por prioridade** no menu de aplicativos. O script registra o atalho e o ícone para seu usuário, sem `sudo`. Em outras distribuições, instale os pacotes equivalentes a Python, PyGObject e GTK 3 antes de executar o script.
+
+O atalho aponta para a pasta baixada. Guarde-a em um local definitivo. Se mover a pasta, execute o instalador novamente. Se preferir iniciar pelo terminal, rode `/usr/bin/python3 app.py` na pasta do projeto.
+
+O banco SQLite fica em `$XDG_DATA_HOME/todo-prioridades/tarefas.sqlite3`, normalmente em `~/.local/share/todo-prioridades/tarefas.sqlite3`.
+
 ## Prazos, busca e prioridade
 
 - Adicione um prazo opcional no formato DD/MM/AAAA ao criar ou editar um card.
@@ -25,22 +44,10 @@ O **Status do Redmine** é preenchido manualmente no card e pode ser filtrado ju
 
 No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação.
 
-## Executar
-
-Na pasta do projeto, em uma sessão gráfica Linux:
-
-```bash
-/usr/bin/python3 app.py
-```
-
-O aplicativo requer Python 3, PyGObject e GTK 3. Em Debian e Ubuntu, os pacotes correspondentes são `python3`, `python3-gi` e `gir1.2-gtk-3.0`.
-
-O banco SQLite fica em `$XDG_DATA_HOME/todo-prioridades/tarefas.sqlite3`, normalmente em `~/.local/share/todo-prioridades/tarefas.sqlite3`.
-
-
 ## Estrutura do projeto
 
 - `app.py` inicia o aplicativo GTK.
+- `instalar.py` registra o atalho no menu do Linux.
 - `interface.py` implementa a janela, os cards, os filtros e os diálogos.
 - `tarefas.py` define o modelo do card e as regras de ordenação e prazo.
 - `redmine.py` define os status e resolve os números e links dos chamados.
