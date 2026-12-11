@@ -36,3 +36,13 @@ Na pasta do projeto, em uma sessão gráfica Linux:
 O aplicativo requer Python 3, PyGObject e GTK 3. Em Debian e Ubuntu, os pacotes correspondentes são `python3`, `python3-gi` e `gir1.2-gtk-3.0`.
 
 O banco SQLite fica em `$XDG_DATA_HOME/todo-prioridades/tarefas.sqlite3`, normalmente em `~/.local/share/todo-prioridades/tarefas.sqlite3`.
+
+
+## Estrutura do projeto
+
+- `app.py` inicia o aplicativo GTK.
+- `interface.py` implementa a janela, os cards, os filtros e os diálogos.
+- `tarefas.py` define o modelo do card e as regras de ordenação e prazo.
+- `redmine.py` define os status e resolve os números e links dos chamados.
+- `repositorio.py` concentra as operações SQLite e as migrações.
+- `backup.py` exporta e valida os arquivos JSON para restauração.
