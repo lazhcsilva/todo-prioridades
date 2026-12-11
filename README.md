@@ -1,6 +1,6 @@
 # Tarefas por prioridade
 
-Aplicativo desktop Linux em Python e GTK 3. Crie, edite, conclua, reabra e exclua cards. Cada card tem título, descrição opcional, prioridade de 1 a 10 e data de criação preenchida automaticamente. Os cards pendentes vêm primeiro, com a prioridade 1 no topo. Use os filtros para selecionar o status e a prioridade. Cards de versões anteriores exibem a data como não registrada.
+Aplicativo desktop Linux em Python e GTK 3. Crie, edite, conclua, reabra e exclua cards. Cada card tem título, descrição opcional, prioridade de 1 a 10 e data de criação editável, preenchida com a data de hoje em cards novos. Os cards pendentes vêm primeiro, com a prioridade 1 no topo. Use os filtros para selecionar o status e a prioridade. Cards de versões anteriores exibem a data como não registrada.
 
 ## Instalação no Linux
 

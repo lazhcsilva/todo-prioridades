@@ -77,7 +77,7 @@ class BackupTest(unittest.TestCase):
             repo.criar("No limite", 0, descricao, None, None, "", "", "")
             antes = repo.listar()
             with self.assertRaisesRegex(ValueError, "descricao"):
-                repo.editar(antes[0].id, "Editado", 0, descricao + "x", None, "", "", "")
+                repo.editar(antes[0].id, "Editado", 0, descricao + "x", None, None, "", "", "")
             self.assertEqual(repo.listar(), antes)
             arquivo = raiz / "backup.json"
             backup.exportar(repo, arquivo)

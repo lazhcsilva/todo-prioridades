@@ -9,7 +9,7 @@ from gi.repository import GLib, Gtk, Pango
 import backup
 from redmine import STATUS_REDMINE, dados_do_chamado, link_do_chamado, numero_do_card
 from repositorio import ChamadoDuplicado
-from tarefas import PRIORIDADES, definir_prazo, situacao_prazo
+from tarefas import PRIORIDADES, ler_data, situacao_prazo
 
 FILTROS_PRAZO = ("Todos os prazos", "Vence hoje", "Atrasados")
 
@@ -386,9 +386,12 @@ class Janela(Gtk.ApplicationWindow):
         self.editar(tarefa)
 
     def editar(self, tarefa=None):
+        hoje = date.today()
         if tarefa is None:
             id_tarefa, titulo, prioridade, descricao, prazo, numero, link, status_redmine = None, "", 1, "", None, "", "", ""
+            data_criacao = hoje
         else:
+            data_criacao = date.fromisoformat(tarefa.data_criacao) if tarefa.data_criacao else None
             id_tarefa, titulo, prioridade = tarefa.id, tarefa.titulo, tarefa.prioridade
             descricao, prazo = tarefa.descricao, tarefa.prazo
             numero, link, status_redmine = tarefa.numero_chamado, tarefa.link_chamado, tarefa.status_redmine
@@ -421,6 +424,12 @@ class Janela(Gtk.ApplicationWindow):
         campos.pack_start(Gtk.Label(label="Prioridade (1 é a mais alta)", xalign=0, mnemonic_widget=escolha),
                           False, False, 0)
         campos.pack_start(escolha, False, False, 0)
+        entrada_criacao = Gtk.Entry(placeholder_text="DD/MM/AAAA", activates_default=True)
+        if data_criacao is not None:
+            entrada_criacao.set_text(f"{data_criacao.day:02d}/{data_criacao.month:02d}/{data_criacao.year:04d}")
+        campos.pack_start(Gtk.Label(label="Data de criação", xalign=0, mnemonic_widget=entrada_criacao),
+                          False, False, 0)
+        campos.pack_start(entrada_criacao, False, False, 0)
         entrada_prazo = Gtk.Entry(placeholder_text="DD/MM/AAAA" if tarefa else "Hoje para afazeres sem chamado",
                                  activates_default=True)
         if prazo is not None:
@@ -442,7 +451,6 @@ class Janela(Gtk.ApplicationWindow):
         dialogo.get_content_area().add(campos)
         campos.show_all()
         entrada.grab_focus()
-        novo_prazo = None
         while True:
             resposta = dialogo.run()
             titulo = entrada.get_text().strip()
@@ -453,10 +461,17 @@ class Janela(Gtk.ApplicationWindow):
             except ValueError as erro:
                 self.avisar("Dados do chamado inválidos.", str(erro), Gtk.MessageType.ERROR)
                 continue
+            try:
+                criacao = ler_data(entrada_criacao.get_text().strip(), hoje.isoformat() if id_tarefa is None else None)
+            except ValueError:
+                self.avisar("Data de criação inválida.", "Informe uma data no formato DD/MM/AAAA.",
+                            Gtk.MessageType.ERROR, pai=dialogo)
+                entrada_criacao.grab_focus()
+                continue
             valor = entrada_prazo.get_text().strip()
             try:
                 prazo_padrao = date.today().isoformat() if id_tarefa is None and not numero else None
-                novo_prazo = definir_prazo(valor, prazo_padrao)
+                novo_prazo = ler_data(valor, prazo_padrao)
             except ValueError:
                 self.avisar("Prazo inválido.", "Informe uma data no formato DD/MM/AAAA.", Gtk.MessageType.ERROR)
                 entrada_prazo.grab_focus()
@@ -467,10 +482,10 @@ class Janela(Gtk.ApplicationWindow):
             if not titulo:
                 continue
             if id_tarefa is None:
-                salvo = self.salvar(self.tarefas.criar, titulo, prioridade, descricao, date.today().isoformat(),
+                salvo = self.salvar(self.tarefas.criar, titulo, prioridade, descricao, criacao,
                                    novo_prazo, numero, link_salvo, status_redmine, pai=dialogo)
             else:
-                salvo = self.salvar(self.tarefas.editar, id_tarefa, titulo, prioridade, descricao,
+                salvo = self.salvar(self.tarefas.editar, id_tarefa, titulo, prioridade, descricao, criacao,
                                    novo_prazo, numero, link_salvo, status_redmine, pai=dialogo)
             if salvo:
                 break

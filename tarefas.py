@@ -40,10 +40,10 @@ def ordem_execucao(card):
     return card.concluida, not antecipado, card.prioridade, card.id
 
 
-def definir_prazo(valor, prazo_padrao):
+def ler_data(valor, padrao=None):
     if valor:
         return datetime.strptime(valor, "%d/%m/%Y").date().isoformat()
-    return prazo_padrao
+    return padrao
 
 
 def situacao_prazo(prazo, concluida, hoje):

@@ -107,15 +107,15 @@ class Tarefas:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (titulo, prioridade, descricao, data_criacao, prazo, numero, link, status))
 
-    def editar(self, id_tarefa, titulo, prioridade, descricao, prazo, numero, link, status):
+    def editar(self, id_tarefa, titulo, prioridade, descricao, data_criacao, prazo, numero, link, status):
         validar_tamanho_campos(titulo=titulo, descricao=descricao, numero_chamado=numero, link_chamado=link)
         with closing(sqlite3.connect(self.caminho)) as conexao, conexao:
             conexao.execute("BEGIN IMMEDIATE")
             self.verificar_chamado(conexao, titulo, numero, link, id_tarefa)
             conexao.execute("""
-                UPDATE tarefas SET titulo = ?, prioridade = ?, descricao = ?, prazo = ?,
+                UPDATE tarefas SET titulo = ?, prioridade = ?, descricao = ?, data_criacao = ?, prazo = ?,
                     numero_chamado = ?, link_chamado = ?, status_redmine = ? WHERE id = ?
-            """, (titulo, prioridade, descricao, prazo, numero, link, status, id_tarefa))
+            """, (titulo, prioridade, descricao, data_criacao, prazo, numero, link, status, id_tarefa))
 
     def excluir(self, id_tarefa):
         self._executar("DELETE FROM tarefas WHERE id = ?", (id_tarefa,))
