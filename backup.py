@@ -4,19 +4,12 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from redmine import STATUS_REDMINE, validar_chamado
-from tarefas import Card, PRIORIDADES
+from repositorio import validar_chamados_unicos
+from tarefas import Card, LIMITES_TEXTO, PRIORIDADES, validar_tamanho_campos
 
 
 LIMITE_BACKUP_BYTES = 16 * 1024 * 1024
 LIMITE_CARDS = 10_000
-LIMITES_TEXTO = {
-    "titulo": 180,
-    "descricao": 32_768,
-    "motivo_antecipacao": 2_048,
-    "numero_chamado": 64,
-    "link_chamado": 2_048,
-}
-
 
 def exportar(repositorio, destino):
     if destino.exists() and destino.samefile(repositorio.caminho):
@@ -24,8 +17,6 @@ def exportar(repositorio, destino):
     tarefas = repositorio.listar()
     if len(tarefas) > LIMITE_CARDS:
         raise ValueError("O backup excede o limite de 10.000 cards.")
-    for card in tarefas:
-        validar_tamanho_campos(card)
     dados = {"formato": "todo-prioridades", "versao": 4, "tarefas": tarefas}
     temporario = None
     try:
@@ -34,12 +25,12 @@ def exportar(repositorio, destino):
         ) as arquivo:
             temporario = Path(arquivo.name)
             json.dump(dados, arquivo, ensure_ascii=False, indent=2)
-        if temporario.stat().st_size > LIMITE_BACKUP_BYTES:
-            raise ValueError("O backup excede o limite de 16 MiB.")
+        validar_chamados_unicos(ler_backup(temporario))
         temporario.replace(destino)
     finally:
         if temporario is not None:
             temporario.unlink(missing_ok=True)
+
 
 def restaurar(repositorio, origem):
     repositorio.substituir_todas(ler_backup(origem))
@@ -94,13 +85,6 @@ def ler_backup(origem):
                 raise ValueError("O backup contém uma data inválida.")
         ids.add(id_tarefa)
         card = Card(*tarefa)
-        validar_tamanho_campos(card)
+        validar_tamanho_campos(**{campo: getattr(card, campo) for campo in LIMITES_TEXTO})
         tarefas.append(card)
     return tarefas
-
-
-def validar_tamanho_campos(card):
-    for campo, limite in LIMITES_TEXTO.items():
-        valor = getattr(card, campo)
-        if valor is not None and len(valor) > limite:
-            raise ValueError(f"O campo {campo} excede o limite de {limite} caracteres.")

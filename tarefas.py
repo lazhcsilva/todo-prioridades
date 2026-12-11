@@ -5,6 +5,21 @@ from typing import NamedTuple
 
 PRIORIDADES = tuple(str(numero) for numero in range(1, 11))
 
+LIMITES_TEXTO = {
+    "titulo": 180,
+    "descricao": 32_768,
+    "motivo_antecipacao": 2_048,
+    "numero_chamado": 64,
+    "link_chamado": 2_048,
+}
+
+
+def validar_tamanho_campos(**campos):
+    for campo, valor in campos.items():
+        limite = LIMITES_TEXTO[campo]
+        if valor is not None and len(valor) > limite:
+            raise ValueError(f"O campo {campo} excede o limite de {limite} caracteres.")
+
 
 class Card(NamedTuple):
     id: int

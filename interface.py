@@ -366,6 +366,9 @@ class Janela(Gtk.ApplicationWindow):
         except ChamadoDuplicado as erro:
             self.avisar("Chamado duplicado", str(erro), Gtk.MessageType.WARNING, pai=pai)
             return False
+        except ValueError as erro:
+            self.avisar("Dados do card inválidos.", str(erro), Gtk.MessageType.WARNING, pai=pai)
+            return False
         except sqlite3.Error as erro:
             self.avisar("Falha ao salvar a alteração.", str(erro), Gtk.MessageType.ERROR, pai=pai)
             self.atualizar()

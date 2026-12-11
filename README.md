@@ -42,7 +42,7 @@ O **Status do Redmine** é preenchido manualmente no card e pode ser filtrado ju
 
 ## Backup e restauração
 
-No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação. Os backups JSON têm limite de 16 MiB, 10.000 cards e limites de tamanho para campos de texto. O aplicativo restringe o acesso à pasta de dados e ao banco ao usuário atual. Novos backups também são salvos com permissões privadas.
+No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação. Os backups JSON têm limite de 16 MiB, 10.000 cards e limites de tamanho para campos de texto, aplicados também ao salvar cards. A exportação valida a cópia antes de gravá-la. Se houver chamados duplicados em uma base antiga, corrija os cards indicados pelo aviso e tente exportar novamente. O aplicativo restringe o acesso à pasta de dados e ao banco ao usuário atual. Novos backups também são salvos com permissões privadas.
 
 ## Estrutura do projeto
 

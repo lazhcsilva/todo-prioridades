@@ -1,12 +1,14 @@
 import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import backup
 from redmine import URL_CHAMADO_REDMINE, link_do_chamado, numero_do_card
-from repositorio import Tarefas
+from repositorio import ChamadoDuplicado, Tarefas
+from tarefas import LIMITES_TEXTO
 
 
 class RedmineTest(unittest.TestCase):
@@ -61,3 +63,44 @@ class BackupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "titulo"):
                 backup.restaurar(repo, arquivo)
             self.assertEqual(repo.listar(), antes)
+
+
+    def test_limite_de_descricao_e_aplicado_ao_salvar(self):
+        with TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            repo = Tarefas(raiz / "tarefas.db")
+            descricao = "x" * LIMITES_TEXTO["descricao"]
+            with self.assertRaisesRegex(ValueError, "descricao"):
+                repo.criar("Novo", 0, descricao + "x", None, None, "", "", "")
+            self.assertEqual(repo.listar(), [])
+
+            repo.criar("No limite", 0, descricao, None, None, "", "", "")
+            antes = repo.listar()
+            with self.assertRaisesRegex(ValueError, "descricao"):
+                repo.editar(antes[0].id, "Editado", 0, descricao + "x", None, "", "", "")
+            self.assertEqual(repo.listar(), antes)
+            arquivo = raiz / "backup.json"
+            backup.exportar(repo, arquivo)
+            destino = Tarefas(raiz / "destino.db")
+            backup.restaurar(destino, arquivo)
+            self.assertEqual(destino.listar(), antes)
+
+    def test_exportacao_de_duplicatas_legadas_preserva_backup_existente(self):
+        with TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            repo = Tarefas(raiz / "tarefas.db")
+            repo.criar("Primeiro", 0, "", None, None, "123", "", "")
+            arquivo = raiz / "backup.json"
+            backup.exportar(repo, arquivo)
+            copia_anterior = arquivo.read_bytes()
+
+            with sqlite3.connect(repo.caminho) as conexao:
+                conexao.execute(
+                    "INSERT INTO tarefas (titulo, prioridade, numero_chamado) VALUES (?, ?, ?)",
+                    ("Segundo legado", 1, "00123"),
+                )
+            with self.assertRaisesRegex(ChamadoDuplicado, "#123"):
+                backup.exportar(repo, arquivo)
+            self.assertEqual(arquivo.read_bytes(), copia_anterior)
+            self.assertEqual(len(repo.listar()), 2)
+            self.assertEqual({p.name for p in raiz.iterdir()}, {"tarefas.db", "backup.json"})
