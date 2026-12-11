@@ -41,6 +41,8 @@ Use a busca para localizar um chamado pelo número, com ou sem `#`. **Abrir no R
 
 O **Status do Redmine** é preenchido manualmente no card e pode ser filtrado junto com a prioridade. Por exemplo, selecione **Retornando Informação** e **2** para ver apenas os chamados nessa situação com prioridade 2. Use **Passar na frente** para antecipar um retorno quando necessário.
 
+Use **Exportar chamados** para salvar um arquivo de texto com os chamados pendentes na ordem da fila geral. O relatório inclui número, cliente, prioridade pessoal, data de abertura e status do Redmine. Ele abrange todos os chamados pendentes, independentemente dos filtros selecionados.
+
 ## Clientes e SLA
 
 Digite ou selecione um cliente ao editar o card. Ao salvar, o nome passa a aparecer no seletor e no filtro. A criticidade do SLA é independente da prioridade pessoal. Informe início e vencimento, quando disponíveis, no formato DD/MM/AAAA HH:MM. O vencimento é informado manualmente.

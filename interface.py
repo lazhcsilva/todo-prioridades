@@ -14,6 +14,7 @@ from interface_sla import CamposSLA
 from interface_tempo import configurar_jornada, mostrar_historico
 from tempo import AGUARDANDO, agora, duracao_texto, formatar_horario, minutos_corridos
 from redmine import STATUS_REDMINE, dados_do_chamado, link_do_chamado, numero_do_card
+from relatorio import exportar_chamados
 from repositorio import ChamadoDuplicado
 from sla import ordem_sla
 from tarefas import PRIORIDADES, ler_data, situacao_prazo
@@ -89,6 +90,9 @@ class Janela(Gtk.ApplicationWindow):
         adicionar.get_style_context().add_class("suggested-action")
         adicionar.connect("clicked", lambda _: self.editar())
         cabecalho.pack_end(adicionar)
+        exportar = Gtk.Button(label="Exportar chamados")
+        exportar.connect("clicked", self.exportar_relatorio)
+        cabecalho.pack_end(exportar)
         backup = Gtk.MenuButton(label="Backup")
         menu = Gtk.Menu()
         for rotulo, restaurar in (("Salvar backup…", False), ("Restaurar backup…", True)):
@@ -505,6 +509,28 @@ class Janela(Gtk.ApplicationWindow):
         aviso.format_secondary_text(detalhes)
         aviso.run()
         aviso.destroy()
+
+    def exportar_relatorio(self, _botao):
+        seletor = Gtk.FileChooserDialog(
+            title="Exportar chamados atuais", transient_for=self, modal=True, action=Gtk.FileChooserAction.SAVE
+        )
+        seletor.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        seletor.add_button("Salvar", Gtk.ResponseType.OK)
+        seletor.set_local_only(True)
+        seletor.set_do_overwrite_confirmation(True)
+        seletor.set_current_name(f"chamados-atuais-{date.today().isoformat()}.txt")
+        resposta = seletor.run()
+        caminho = seletor.get_filename()
+        seletor.destroy()
+        if resposta != Gtk.ResponseType.OK or not caminho:
+            return
+        try:
+            total = exportar_chamados(self.tarefas, Path(caminho))
+        except (OSError, ValueError, sqlite3.Error) as erro:
+            self.avisar("Falha ao exportar os chamados.", str(erro), Gtk.MessageType.ERROR)
+        else:
+            mensagem = "1 chamado exportado." if total == 1 else f"{total} chamados exportados."
+            self.avisar(mensagem, caminho, Gtk.MessageType.INFO)
 
     def gerenciar_backup(self, _item, restaurar):
         acao = Gtk.FileChooserAction.OPEN if restaurar else Gtk.FileChooserAction.SAVE
