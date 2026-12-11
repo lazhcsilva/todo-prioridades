@@ -1,3 +1,4 @@
+from colorsys import hls_to_rgb
 from datetime import date
 from pathlib import Path
 import sqlite3
@@ -32,6 +33,20 @@ CORES_STATUS_REDMINE = {
     "Validado": ("validado", "#047357"),
 }
 
+PALETA_CLIENTES = (
+    "#0B646A", "#70429A", "#9A4316", "#36588A", "#8E305C",
+    "#4A6225", "#A12F40", "#695127", "#3D5281", "#42635A",
+)
+
+
+def cor_cliente(indice):
+    if indice < len(PALETA_CLIENTES):
+        return PALETA_CLIENTES[indice]
+    matiz = (indice * 0.61803398875) % 1
+    rgb = hls_to_rgb(matiz, 0.26, 0.65)
+    return "#" + "".join(f"{round(canal * 255):02X}" for canal in rgb)
+
+
 CSS_ETIQUETAS = """
 .card-etiqueta {
     border-radius: 5px;
@@ -58,7 +73,8 @@ class Janela(Gtk.ApplicationWindow):
         self.concluidas_expandidas = False
         self.resumos_tempo = []
         self.resumos_sla = []
-        self.opcoes_cliente = ()
+        self.opcoes_cliente = None
+        self.indices_cliente = {}
         self.estilo_etiquetas = Gtk.CssProvider()
         self.estilo_etiquetas.load_from_data(CSS_ETIQUETAS.encode("utf-8"))
         self.set_default_size(680, 460)
@@ -148,6 +164,14 @@ class Janela(Gtk.ApplicationWindow):
         if clientes == self.opcoes_cliente:
             return
         self.opcoes_cliente = clientes
+        for cliente in clientes:
+            chave = cliente.casefold()
+            self.indices_cliente.setdefault(chave, len(self.indices_cliente))
+        estilos_clientes = "".join(
+            f".cliente-{indice} {{ color: #FFFFFF; background-color: {cor_cliente(indice)}; }}\n"
+            for indice in self.indices_cliente.values()
+        )
+        self.estilo_etiquetas.load_from_data((CSS_ETIQUETAS + estilos_clientes).encode("utf-8"))
         filtro = self.filtro_cliente
         atual = filtro.get_active_id()
         filtro.handler_block(self.evento_cliente)
@@ -248,6 +272,13 @@ class Janela(Gtk.ApplicationWindow):
             prioridade_card.connect("changed", self.alterar_prioridade, id_tarefa)
             linha.pack_end(prioridade_card, False, False, 0)
             linha.pack_end(Gtk.Label(label="Prioridade", valign=Gtk.Align.CENTER), False, False, 0)
+            if tarefa.cliente:
+                indice = self.indices_cliente.get(tarefa.cliente.casefold())
+                classe = f"cliente-{indice}" if indice is not None else None
+                cliente = self.etiqueta(tarefa.cliente, classe)
+                cliente.set_max_width_chars(16)
+                cliente.set_tooltip_text(f"Cliente: {tarefa.cliente}")
+                linha.pack_end(cliente, False, False, 0)
             if situacao:
                 rotulo, estilo_prazo = ("Vence hoje", "card-hoje") if situacao == 1 else ("Atrasado", "card-atrasado")
                 etiqueta_prazo = self.etiqueta(rotulo, estilo_prazo)
@@ -262,8 +293,6 @@ class Janela(Gtk.ApplicationWindow):
                 dados.append(f"Prazo: {vencimento}")
             if numero:
                 dados.append(f"Chamado #{numero}")
-            if tarefa.cliente:
-                dados.append(tarefa.cliente)
             if tarefa.criticidade_sla:
                 dados.append(f"Criticidade {tarefa.criticidade_sla}")
             if not concluida and motivo:
