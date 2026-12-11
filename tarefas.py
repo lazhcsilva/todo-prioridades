@@ -37,7 +37,8 @@ class Card(NamedTuple):
 
 def ordem_execucao(card):
     antecipado = not card.concluida and card.motivo_antecipacao is not None
-    return card.concluida, not antecipado, card.prioridade, card.id
+    data = None if card.concluida else card.data_criacao
+    return card.concluida, not antecipado, card.prioridade, data is None, data or "", card.id
 
 
 def ler_data(valor, padrao=None):

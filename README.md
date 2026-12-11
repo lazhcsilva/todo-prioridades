@@ -27,6 +27,7 @@ O banco SQLite fica em `$XDG_DATA_HOME/todo-prioridades/tarefas.sqlite3`, normal
 - Cards pendentes recebem as indicações **Vence hoje** e **Atrasado**. O filtro de prazo pode ser combinado com os filtros de status e prioridade e com a busca.
 - A busca consulta título, descrição e número do chamado e diferencia letras acentuadas de letras sem acento, independentemente de maiúsculas ou minúsculas.
 - Use o seletor de prioridade no próprio card para alterar sua posição na lista.
+- Entre cards pendentes da mesma prioridade, os mais antigos vêm primeiro. A regra vale separadamente para os cards antecipados e os demais. Cards sem data ficam por último dentro da mesma prioridade.
 
 ## Passar na frente
 
