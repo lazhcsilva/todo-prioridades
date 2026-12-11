@@ -6,8 +6,20 @@ Aplicativo desktop Linux em Python e GTK 3. Crie, edite, conclua, reabra e exclu
 
 - Adicione um prazo opcional no formato DD/MM/AAAA ao criar ou editar um card.
 - Cards pendentes recebem as indicações **Vence hoje** e **Atrasado**. O filtro de prazo pode ser combinado com os filtros de status e prioridade e com a busca.
-- A busca consulta título e descrição e diferencia letras acentuadas de letras sem acento, independentemente de maiúsculas ou minúsculas.
+- A busca consulta título, descrição e número do chamado e diferencia letras acentuadas de letras sem acento, independentemente de maiúsculas ou minúsculas.
 - Use o seletor de prioridade no próprio card para alterar sua posição na lista.
+
+## Passar na frente
+
+Clique em **Passar na frente** para mover um card pendente à frente dos demais sem alterar a prioridade numérica. O motivo sugerido é **Solicitado pela liderança** e pode ser editado ou deixado em branco. Se houver vários cards marcados, eles seguem a ordem numérica entre si. Use **Voltar à ordem por prioridade** para desfazer a marcação. Concluir o card também encerra a marcação.
+
+## Chamados do Redmine
+
+Digite apenas o número do chamado no título, por exemplo `12345` ou `#12345`, para gerar o link do Redmine automaticamente. Se quiser um título descritivo, informe o número no campo **Número do chamado**. Um novo afazer em texto sem chamado recebe prazo para hoje quando o prazo está em branco. Você pode informar outra data ao criar o afazer ou alterar o prazo depois.
+
+Use a busca para localizar um chamado pelo número, com ou sem `#`. **Abrir no Redmine** abre o endereço no navegador, onde continuam o login e a autenticação de dois fatores.
+
+O **Status do Redmine** é preenchido manualmente no card e pode ser filtrado junto com a prioridade. Por exemplo, selecione **Retornando Informação** e **2** para ver apenas os chamados nessa situação com prioridade 2. Use **Passar na frente** para antecipar um retorno quando necessário.
 
 ## Backup e restauração
 
