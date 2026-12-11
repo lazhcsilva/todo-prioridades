@@ -7,8 +7,13 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk, Pango
 
 import backup
+from config_local import ConfiguracaoLocal
+from interface_sla import CamposSLA
+from interface_tempo import configurar_jornada, mostrar_historico
+from tempo import AGUARDANDO, agora, duracao_texto, formatar_horario, minutos_corridos
 from redmine import STATUS_REDMINE, dados_do_chamado, link_do_chamado, numero_do_card
 from repositorio import ChamadoDuplicado
+from sla import ordem_sla
 from tarefas import PRIORIDADES, ler_data, situacao_prazo
 
 FILTROS_PRAZO = ("Todos os prazos", "Vence hoje", "Atrasados")
@@ -45,10 +50,15 @@ CSS_ETIQUETAS = """
 
 
 class Janela(Gtk.ApplicationWindow):
-    def __init__(self, aplicativo, tarefas):
+    def __init__(self, aplicativo, tarefas, configuracao=ConfiguracaoLocal()):
         super().__init__(application=aplicativo, title="Tarefas por prioridade")
         self.tarefas = tarefas
+        self.configuracao = configuracao
+        self.codigos_sla = tuple(codigo for codigo, _ in configuracao.criticidades)
         self.concluidas_expandidas = False
+        self.resumos_tempo = []
+        self.resumos_sla = []
+        self.opcoes_cliente = ()
         self.estilo_etiquetas = Gtk.CssProvider()
         self.estilo_etiquetas.load_from_data(CSS_ETIQUETAS.encode("utf-8"))
         self.set_default_size(680, 460)
@@ -68,6 +78,9 @@ class Janela(Gtk.ApplicationWindow):
         menu.show_all()
         backup.set_popup(menu)
         cabecalho.pack_start(backup)
+        jornada = Gtk.Button(label="Jornada")
+        jornada.connect("clicked", lambda _: configurar_jornada(self))
+        cabecalho.pack_start(jornada)
 
         painel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=16)
         self.add(painel)
@@ -87,7 +100,17 @@ class Janela(Gtk.ApplicationWindow):
         self.filtro_redmine = self.combo(("Todos os status do Redmine", "Sem status do Redmine", *STATUS_REDMINE))
         self.filtro_redmine.get_accessible().set_name("Filtrar por status do Redmine")
         self.filtro_redmine.connect("changed", self.atualizar)
-        painel.pack_start(self.filtro_redmine, False, False, 0)
+        filtros_cliente = Gtk.Box(spacing=8)
+        painel.pack_start(filtros_cliente, False, False, 0)
+        filtros_cliente.pack_start(self.filtro_redmine, True, True, 0)
+        self.filtro_cliente = Gtk.ComboBoxText()
+        self.filtro_cliente.get_accessible().set_name("Filtrar por cliente")
+        self.evento_cliente = self.filtro_cliente.connect("changed", self.atualizar)
+        filtros_cliente.pack_start(self.filtro_cliente, True, True, 0)
+        nome_visao = f"SLA {configuracao.cliente_sla}" if configuracao.cliente_sla else "SLA"
+        self.visao_sla = Gtk.ToggleButton(label=nome_visao)
+        self.visao_sla.connect("toggled", self.alternar_visao_sla)
+        filtros_cliente.pack_start(self.visao_sla, False, False, 0)
 
         rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         painel.pack_start(rolagem, True, True, 0)
@@ -98,6 +121,8 @@ class Janela(Gtk.ApplicationWindow):
         self.contagem = Gtk.Label(xalign=0)
         painel.pack_end(self.contagem, False, False, 0)
         self.atualizar()
+        atualizador = GLib.timeout_add_seconds(15, self.atualizar_tempo)
+        self.connect("destroy", lambda _: GLib.source_remove(atualizador))
 
     @staticmethod
     def combo(opcoes, indice=0):
@@ -107,11 +132,55 @@ class Janela(Gtk.ApplicationWindow):
         combo.set_active(indice)
         return combo
 
+    def alternar_visao_sla(self, botao):
+        ativa = botao.get_active()
+        self.status.set_sensitive(not ativa)
+        self.filtro_cliente.set_sensitive(not ativa)
+        self.atualizar()
+
+    def card_na_visao_sla(self, card):
+        if self.configuracao.cliente_sla:
+            return self.configuracao.tem_perfil_sla(card.cliente)
+        return bool(card.criticidade_sla or card.inicio_sla or card.vencimento_sla)
+
+    def atualizar_clientes(self):
+        clientes = self.configuracao.listar_clientes(self.tarefas.listar_clientes())
+        if clientes == self.opcoes_cliente:
+            return
+        self.opcoes_cliente = clientes
+        filtro = self.filtro_cliente
+        atual = filtro.get_active_id()
+        filtro.handler_block(self.evento_cliente)
+        try:
+            filtro.remove_all()
+            filtro.append("todos", "Todos os clientes")
+            filtro.append("sem", "Sem cliente")
+            for cliente in clientes:
+                filtro.append(f"cliente:{cliente}", cliente)
+            if not atual or not filtro.set_active_id(atual):
+                filtro.set_active_id("todos")
+        finally:
+            filtro.handler_unblock(self.evento_cliente)
+
     def atualizar(self, *_):
         for linha in self.lista.get_children():
             self.lista.remove(linha)
+        self.atualizar_clientes()
         tarefas = self.tarefas.listar()
-        status = self.status.get_active()
+        visao_sla = self.visao_sla.get_active()
+        cards = tarefas
+        if visao_sla:
+            cards = sorted(
+                (card for card in tarefas if not card.concluida and self.card_na_visao_sla(card)),
+                key=lambda card: ordem_sla(card, self.codigos_sla),
+            )
+        filtro_cliente = self.filtro_cliente.get_active_id() if not visao_sla else "todos"
+        historico = {}
+        for periodo in self.tarefas.historico.listar():
+            historico.setdefault(periodo.tarefa_id, []).append(periodo)
+        self.resumos_tempo.clear()
+        self.resumos_sla.clear()
+        status = self.status.get_active() if not visao_sla else 0
         filtro = self.prioridade.get_active()
         busca = self.busca.get_text().strip().casefold()
         busca_numero = busca.removeprefix("#")
@@ -119,8 +188,11 @@ class Janela(Gtk.ApplicationWindow):
         filtro_redmine = self.filtro_redmine.get_active()
         hoje = date.today().isoformat()
         concluidas = []
-        for tarefa in tarefas:
-            id_tarefa, titulo, prioridade, concluida, descricao, data_criacao, prazo, motivo, numero, link, status_redmine = tarefa
+        for tarefa in cards:
+            cliente_id = f"cliente:{tarefa.cliente}" if tarefa.cliente else "sem"
+            if filtro_cliente not in ("todos", cliente_id):
+                continue
+            id_tarefa, titulo, prioridade, concluida, descricao, data_criacao, prazo, motivo, numero, link, status_redmine = tarefa[:11]
             if filtro_redmine and status_redmine != ("", *STATUS_REDMINE)[filtro_redmine - 1]:
                 continue
             if status and concluida != status - 1:
@@ -190,12 +262,21 @@ class Janela(Gtk.ApplicationWindow):
                 dados.append(f"Prazo: {vencimento}")
             if numero:
                 dados.append(f"Chamado #{numero}")
+            if tarefa.cliente:
+                dados.append(tarefa.cliente)
+            if tarefa.criticidade_sla:
+                dados.append(f"Criticidade {tarefa.criticidade_sla}")
             if not concluida and motivo:
                 dados.append(f"Motivo: {motivo}")
             detalhes = Gtk.Label(label="  ·  ".join(dados), xalign=0, wrap=True,
                                  wrap_mode=Pango.WrapMode.WORD_CHAR)
             detalhes.get_style_context().add_class("dim-label")
             conteudo.pack_start(detalhes, False, False, 0)
+            if tarefa.vencimento_sla or visao_sla:
+                sla = Gtk.Label(xalign=0, wrap=True)
+                conteudo.pack_start(sla, False, False, 0)
+                self.resumos_sla.append((sla, tarefa))
+            self.adicionar_tempo(conteudo, tarefa, historico.get(tarefa.id, ()))
             if concluida and status == 0:
                 concluidas.append(card)
             else:
@@ -211,7 +292,47 @@ class Janela(Gtk.ApplicationWindow):
             self.lista.add(secao)
         pendentes = sum(not tarefa.concluida for tarefa in tarefas)
         self.contagem.set_text(f"Pendentes: {pendentes}  ·  Concluídas: {len(tarefas) - pendentes}")
+        self.atualizar_tempo()
         self.lista.show_all()
+
+    def adicionar_tempo(self, conteudo, card, periodos):
+        linha = Gtk.Box(spacing=4)
+        resumo = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        linha.pack_start(resumo, True, True, 0)
+        self.resumos_tempo.append((resumo, periodos))
+        if not card.concluida:
+            ativo = any(p.tipo == "trabalho" and p.fim is None for p in periodos)
+            icone, rotulo = ("media-playback-pause-symbolic", "Pausar cronômetro") if ativo else (
+                "media-playback-start-symbolic", "Iniciar cronômetro")
+            iniciar = self.botao_acao(icone, rotulo)
+            iniciar.connect("clicked", lambda _: self.salvar(self.tarefas.historico.alternar_trabalho, card.id))
+            linha.pack_start(iniciar, False, False, 0)
+        historico = self.botao_acao("document-open-recent-symbolic", "Histórico de tempo")
+        historico.connect("clicked", lambda _: mostrar_historico(self, card))
+        linha.pack_start(historico, False, False, 0)
+        conteudo.pack_start(linha, False, False, 0)
+
+    def atualizar_tempo(self):
+        instante = agora()
+        for rotulo, card in self.resumos_sla:
+            if card.vencimento_sla:
+                texto = f"SLA: {formatar_horario(card.vencimento_sla)}"
+                if not card.concluida and card.vencimento_sla <= instante:
+                    texto += " · Vencido"
+            else:
+                texto = "SLA sem vencimento informado"
+            rotulo.set_text(texto)
+        for rotulo, periodos in self.resumos_tempo:
+            trabalho = [p for p in periodos if p.tipo == "trabalho"]
+            minutos = sum(minutos_corridos(p.inicio, p.fim or instante) for p in trabalho)
+            resumo = f"{duracao_texto(minutos)} trabalhados"
+            if any(p.fim is None for p in trabalho):
+                resumo += " · Cronômetro ativo"
+            espera = next((p for p in periodos if p.status == AGUARDANDO and p.fim is None), None)
+            if espera:
+                resumo += f" · Aguardando {espera.pessoa}" if espera.pessoa else " · Aguardando informação"
+            rotulo.set_text(resumo)
+        return GLib.SOURCE_CONTINUE
 
     def guardar_estado_concluidas(self, secao, _propriedade):
         self.concluidas_expandidas = secao.get_expanded()
@@ -397,7 +518,7 @@ class Janela(Gtk.ApplicationWindow):
             numero, link, status_redmine = tarefa.numero_chamado, tarefa.link_chamado, tarefa.status_redmine
         dialogo = Gtk.Dialog(
             title="Editar card" if tarefa else "Novo card",
-            transient_for=self, modal=True, default_width=390
+            transient_for=self, modal=True, default_width=430, default_height=620
         )
         dialogo.add_button("Cancelar", Gtk.ResponseType.CANCEL)
         salvar = dialogo.add_button("Salvar", Gtk.ResponseType.OK)
@@ -441,15 +562,31 @@ class Janela(Gtk.ApplicationWindow):
         campos.pack_start(Gtk.Label(label="Número do chamado (opcional)", xalign=0, mnemonic_widget=entrada_numero),
                           False, False, 0)
         campos.pack_start(entrada_numero, False, False, 0)
+        campos_sla = CamposSLA(campos, self.opcoes_cliente, tarefa, self.configuracao)
         status_card = self.combo(("Sem status do Redmine", *STATUS_REDMINE),
                                  ("", *STATUS_REDMINE).index(status_redmine))
         campos.pack_start(Gtk.Label(label="Status do Redmine", xalign=0, mnemonic_widget=status_card),
                           False, False, 0)
         campos.pack_start(status_card, False, False, 0)
+        campo_espera = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, no_show_all=True)
+        pessoa = Gtk.Entry(activates_default=True, max_length=180)
+        campo_espera.pack_start(Gtk.Label(label="Aguardando informação de (opcional)",
+                                          xalign=0, mnemonic_widget=pessoa), False, False, 0)
+        campo_espera.pack_start(pessoa, False, False, 0)
+        for widget in campo_espera.get_children():
+            widget.show()
+        campos.pack_start(campo_espera, False, False, 0)
+        status_anterior = status_redmine
+        status_card.connect("changed", lambda combo: campo_espera.set_visible(
+            combo.get_active_text() == AGUARDANDO and status_anterior != AGUARDANDO
+            and (tarefa is None or not tarefa.concluida)
+        ))
         salvar.set_sensitive(bool(titulo.strip()))
         entrada.connect("changed", lambda campo: salvar.set_sensitive(bool(campo.get_text().strip())))
-        dialogo.get_content_area().add(campos)
-        campos.show_all()
+        formulario = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        formulario.add(campos)
+        dialogo.get_content_area().pack_start(formulario, True, True, 0)
+        formulario.show_all()
         entrada.grab_focus()
         while True:
             resposta = dialogo.run()
@@ -476,17 +613,23 @@ class Janela(Gtk.ApplicationWindow):
                 self.avisar("Prazo inválido.", "Informe uma data no formato DD/MM/AAAA.", Gtk.MessageType.ERROR)
                 entrada_prazo.grab_focus()
                 continue
+            try:
+                sla = campos_sla.ler()
+            except ValueError as erro:
+                self.avisar("Dados do cliente ou SLA inválidos.", str(erro), Gtk.MessageType.ERROR, pai=dialogo)
+                continue
             prioridade = escolha.get_active()
             status_redmine = ("", *STATUS_REDMINE)[status_card.get_active()]
             descricao = buffer.get_text(*buffer.get_bounds(), False).strip()
             if not titulo:
                 continue
+            responsavel = pessoa.get_text().strip() if status_redmine == AGUARDANDO else ""
             if id_tarefa is None:
                 salvo = self.salvar(self.tarefas.criar, titulo, prioridade, descricao, criacao,
-                                   novo_prazo, numero, link_salvo, status_redmine, pai=dialogo)
+                                   novo_prazo, numero, link_salvo, status_redmine, responsavel, sla, pai=dialogo)
             else:
                 salvo = self.salvar(self.tarefas.editar, id_tarefa, titulo, prioridade, descricao, criacao,
-                                   novo_prazo, numero, link_salvo, status_redmine, pai=dialogo)
+                                   novo_prazo, numero, link_salvo, status_redmine, responsavel, sla, pai=dialogo)
             if salvo:
                 break
         dialogo.destroy()

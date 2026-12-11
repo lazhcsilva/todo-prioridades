@@ -1,2 +1,7 @@
 __pycache__/
 *.py[cod]
+
+/clientes.json
+todo-prioridades-*.json
+*.sqlite3
+*.sqlite3-*

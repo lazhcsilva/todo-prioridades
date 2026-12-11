@@ -5,6 +5,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk
 
+from config_local import ConfiguracaoLocal, carregar
 from interface import Janela
 from repositorio import Tarefas
 
@@ -20,10 +21,19 @@ def ativar(aplicativo):
         pasta.chmod(0o700)
         tarefas = Tarefas(banco)
         banco.chmod(0o600)
-        janela = Janela(aplicativo, tarefas)
+        caminho_config = Path(GLib.get_user_config_dir()) / "todo-prioridades" / "clientes.json"
+        erro_config = None
+        try:
+            configuracao = carregar(caminho_config)
+        except (OSError, ValueError) as erro:
+            erro_config = str(erro)
+            configuracao = ConfiguracaoLocal()
+        janela = Janela(aplicativo, tarefas, configuracao)
         icone = Path(__file__).resolve().parent / "assets" / "icone.png"
         janela.set_icon_from_file(str(icone))
         janela.show_all()
+        if erro_config:
+            janela.avisar("Falha ao ler a configuração de clientes.", erro_config, Gtk.MessageType.WARNING)
     janela.present()
 
 

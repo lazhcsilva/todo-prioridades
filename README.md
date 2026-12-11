@@ -41,9 +41,39 @@ Use a busca para localizar um chamado pelo número, com ou sem `#`. **Abrir no R
 
 O **Status do Redmine** é preenchido manualmente no card e pode ser filtrado junto com a prioridade. Por exemplo, selecione **Retornando Informação** e **2** para ver apenas os chamados nessa situação com prioridade 2. Use **Passar na frente** para antecipar um retorno quando necessário.
 
+## Clientes e SLA
+
+Digite ou selecione um cliente ao editar o card. Ao salvar, o nome passa a aparecer no seletor e no filtro. A criticidade do SLA é independente da prioridade pessoal. Informe início e vencimento, quando disponíveis, no formato DD/MM/AAAA HH:MM. O vencimento é informado manualmente.
+
+A visão **SLA** ordena cards pendentes pelo vencimento, com os cards sem vencimento no fim. Se houver um perfil local, a visão filtra pelo cliente do perfil e usa a ordem configurada das criticidades para desempatar prazos iguais.
+
+Opcionalmente, configure clientes e um perfil em `$XDG_CONFIG_HOME/todo-prioridades/clientes.json` (por padrão, `~/.config/todo-prioridades/clientes.json`). Exemplo fictício, com as criticidades da mais alta para a mais baixa:
+
+```json
+{
+  "clientes": ["Cliente Exemplo", "Cliente Demonstração"],
+  "sla": {
+    "cliente": "Cliente Exemplo",
+    "criticidades": {
+      "U": "Urgente",
+      "N": "Normal"
+    }
+  }
+}
+```
+
+Mantenha a configuração fora do repositório e reabra o app depois de editá-la. Os backups dos cards podem conter nomes de clientes e criticidades registradas. Guarde-os fora do repositório também.
+
+## Tempo trabalhado, status e espera
+
+- Use **Iniciar cronômetro** e **Pausar cronômetro** no card. Iniciar em outro card pausa a sessão anterior. O total inclui o intervalo até a pausa, mesmo se o app tiver sido fechado. Em **Histórico de tempo**, você pode corrigir início e término ou registrar uma sessão manualmente.
+- As mudanças de status feitas no app iniciam e encerram os períodos de status. Ao escolher **Aguardando Informação**, você pode indicar de quem depende o retorno. O histórico mostra esse intervalo em tempo corrido e em horas úteis pela sua jornada. Para corrigir a hora do retorno, edite o término do período em **Histórico de tempo**.
+- Abra **Jornada** para ajustar os turnos por dia e as exceções por data. O padrão é de segunda a sexta, das 08:00 às 12:00 e das 13:00 às 17:00. As horas úteis são recalculadas com a jornada configurada.
+- Os horários são locais e têm precisão de minuto. Os cards antigos passam a ter histórico nas próximas alterações. Para registrar uma espera anterior manualmente, use **Registrar espera**.
+
 ## Backup e restauração
 
-No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação. Os backups JSON têm limite de 16 MiB, 10.000 cards e limites de tamanho para campos de texto, aplicados também ao salvar cards. A exportação valida a cópia antes de gravá-la. Se houver chamados duplicados em uma base antiga, corrija os cards indicados pelo aviso e tente exportar novamente. O aplicativo restringe o acesso à pasta de dados e ao banco ao usuário atual. Novos backups também são salvos com permissões privadas.
+No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards, clientes, histórico e jornada em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação. Os backups JSON têm limite de 16 MiB, 10.000 cards e limites de tamanho para campos de texto, aplicados também ao salvar cards. A exportação valida a cópia antes de gravá-la. Se houver chamados duplicados em uma base antiga, corrija os cards indicados pelo aviso e tente exportar novamente. O aplicativo restringe o acesso à pasta de dados e ao banco ao usuário atual. Novos backups também são salvos com permissões privadas.
 
 ## Estrutura do projeto
 
@@ -54,3 +84,4 @@ No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards 
 - `redmine.py` define os status e resolve os números e links dos chamados.
 - `repositorio.py` concentra as operações SQLite e as migrações.
 - `backup.py` exporta e valida os arquivos JSON para restauração.
+- `tempo.py` calcula as durações. `historico.py` persiste os períodos, e `interface_tempo.py` implementa os diálogos de tempo e jornada.

@@ -33,6 +33,10 @@ class Card(NamedTuple):
     numero_chamado: str
     link_chamado: str
     status_redmine: str
+    cliente: str = ""
+    criticidade_sla: str = ""
+    inicio_sla: str | None = None
+    vencimento_sla: str | None = None
 
 
 def ordem_execucao(card):
