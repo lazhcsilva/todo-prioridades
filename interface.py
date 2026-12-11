@@ -13,10 +13,43 @@ from tarefas import PRIORIDADES, definir_prazo, situacao_prazo
 FILTROS_PRAZO = ("Todos os prazos", "Vence hoje", "Atrasados")
 
 
+CORES_STATUS_REDMINE = {
+    "Novo": ("novo", "#475569"),
+    "Em Andamento": ("andamento", "#1D4ED8"),
+    "Pausado": ("pausado", "#A7440D"),
+    "Aguardando Informação": ("aguardando", "#805B0B"),
+    "Retornando Informação": ("retornando", "#6B3BB0"),
+    "Rejeitado": ("rejeitado", "#A12437"),
+    "Pronto para Homologação": ("pronto-homologacao", "#A02A70"),
+    "Homologado": ("homologado", "#52691F"),
+    "Concluído/Em Produção": ("producao", "#155E75"),
+    "Validado": ("validado", "#047357"),
+}
+
+CSS_ETIQUETAS = """
+.card-etiqueta {
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 0.9em;
+    font-weight: bold;
+    background-color: alpha(currentColor, 0.10);
+}
+.card-atrasado { color: @error_color; }
+.card-hoje { color: @warning_color; }
+.card-antecipado { color: @theme_selected_bg_color; }
+""" + "".join(
+    f".status-redmine-{classe} {{ color: #FFFFFF; background-color: {cor}; }}\n"
+    for classe, cor in CORES_STATUS_REDMINE.values()
+)
+
+
 class Janela(Gtk.ApplicationWindow):
     def __init__(self, aplicativo, tarefas):
         super().__init__(application=aplicativo, title="Tarefas por prioridade")
         self.tarefas = tarefas
+        self.concluidas_expandidas = False
+        self.estilo_etiquetas = Gtk.CssProvider()
+        self.estilo_etiquetas.load_from_data(CSS_ETIQUETAS.encode("utf-8"))
         self.set_default_size(680, 460)
 
         cabecalho = Gtk.HeaderBar(title="Tarefas por prioridade", show_close_button=True)
@@ -84,6 +117,7 @@ class Janela(Gtk.ApplicationWindow):
         filtro_prazo = self.prazo.get_active()
         filtro_redmine = self.filtro_redmine.get_active()
         hoje = date.today().isoformat()
+        concluidas = []
         for tarefa in tarefas:
             id_tarefa, titulo, prioridade, concluida, descricao, data_criacao, prazo, motivo, numero, link, status_redmine = tarefa
             if filtro_redmine and status_redmine != ("", *STATUS_REDMINE)[filtro_redmine - 1]:
@@ -115,7 +149,13 @@ class Janela(Gtk.ApplicationWindow):
             estilo = Pango.AttrList()
             estilo.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
             nome.set_attributes(estilo)
-            linha.pack_start(nome, True, True, 0)
+            linha.pack_start(nome, False, True, 0)
+            if status_redmine:
+                cor = CORES_STATUS_REDMINE.get(status_redmine)
+                classe = f"status-redmine-{cor[0]}" if cor else None
+                linha.pack_start(self.etiqueta(status_redmine, classe), False, False, 0)
+            if not concluida and motivo is not None:
+                linha.pack_start(self.etiqueta("Na frente", "card-antecipado"), False, False, 0)
             acoes = Gtk.Box(spacing=2, valign=Gtk.Align.CENTER)
             linha.pack_end(acoes, False, False, 0)
             editar = self.botao_acao("document-edit-symbolic", "Editar")
@@ -136,33 +176,87 @@ class Janela(Gtk.ApplicationWindow):
             prioridade_card.connect("changed", self.alterar_prioridade, id_tarefa)
             linha.pack_end(prioridade_card, False, False, 0)
             linha.pack_end(Gtk.Label(label="Prioridade", valign=Gtk.Align.CENTER), False, False, 0)
+            if situacao:
+                rotulo, estilo_prazo = ("Vence hoje", "card-hoje") if situacao == 1 else ("Atrasado", "card-atrasado")
+                etiqueta_prazo = self.etiqueta(rotulo, estilo_prazo)
+                etiqueta_prazo.set_halign(Gtk.Align.START)
+                conteudo.pack_start(etiqueta_prazo, False, False, 0)
             if descricao:
-                texto = Gtk.Label(
-                    label=descricao, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
-                    max_width_chars=60, selectable=True
-                )
-                conteudo.pack_start(texto, False, False, 0)
+                self.adicionar_descricao(conteudo, descricao)
             criacao = date.fromisoformat(data_criacao).strftime("%d/%m/%Y") if data_criacao else "não registrada"
             dados = [f"Criação: {criacao}"]
             if prazo is not None:
                 vencimento = date.fromisoformat(prazo).strftime("%d/%m/%Y")
                 dados.append(f"Prazo: {vencimento}")
-                if situacao:
-                    dados.append("Vence hoje" if situacao == 1 else "Atrasado")
             if numero:
                 dados.append(f"Chamado #{numero}")
-            if status_redmine:
-                dados.append(status_redmine)
-            if not concluida and motivo is not None:
-                dados.append(f"Passando na frente: {motivo}" if motivo else "Passando na frente")
+            if not concluida and motivo:
+                dados.append(f"Motivo: {motivo}")
             detalhes = Gtk.Label(label="  ·  ".join(dados), xalign=0, wrap=True,
                                  wrap_mode=Pango.WrapMode.WORD_CHAR)
             detalhes.get_style_context().add_class("dim-label")
             conteudo.pack_start(detalhes, False, False, 0)
-            self.lista.add(card)
+            if concluida and status == 0:
+                concluidas.append(card)
+            else:
+                self.lista.add(card)
+        if concluidas:
+            secao = Gtk.Expander(label=f"Concluídas ({len(concluidas)})", spacing=6)
+            secao.set_expanded(self.concluidas_expandidas)
+            secao.connect("notify::expanded", self.guardar_estado_concluidas)
+            grupo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            for card in concluidas:
+                grupo.pack_start(card, False, False, 0)
+            secao.add(grupo)
+            self.lista.add(secao)
         pendentes = sum(not tarefa.concluida for tarefa in tarefas)
         self.contagem.set_text(f"Pendentes: {pendentes}  ·  Concluídas: {len(tarefas) - pendentes}")
         self.lista.show_all()
+
+    def guardar_estado_concluidas(self, secao, _propriedade):
+        self.concluidas_expandidas = secao.get_expanded()
+
+    def etiqueta(self, rotulo, classe=None):
+        etiqueta = Gtk.Label(label=rotulo, valign=Gtk.Align.CENTER, wrap=True,
+                             wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=24)
+        estilo = etiqueta.get_style_context()
+        estilo.add_provider(self.estilo_etiquetas, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        estilo.add_class("card-etiqueta")
+        if classe:
+            estilo.add_class(classe)
+        return etiqueta
+
+    @staticmethod
+    def adicionar_descricao(conteudo, descricao):
+        texto = Gtk.Label(label=descricao, xalign=0, wrap=True,
+                          wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=60,
+                          selectable=True, lines=2, ellipsize=Pango.EllipsizeMode.END)
+        ver_mais = Gtk.Button(label="Ver mais", halign=Gtk.Align.START,
+                              relief=Gtk.ReliefStyle.NONE, no_show_all=True)
+        ver_mais.get_style_context().add_class("flat")
+
+        def descricao_truncada():
+            return texto.get_ellipsize() == Pango.EllipsizeMode.NONE or texto.get_layout().is_ellipsized()
+
+        def atualizar_acao():
+            if ver_mais.get_parent() is not None:
+                ver_mais.set_visible(descricao_truncada())
+            return GLib.SOURCE_REMOVE
+
+        def ajustar_acao(_rotulo, _alocacao):
+            if ver_mais.get_visible() != descricao_truncada():
+                GLib.idle_add(atualizar_acao)
+
+        def alternar(botao):
+            expandir = texto.get_ellipsize() != Pango.EllipsizeMode.NONE
+            texto.set_lines(-1 if expandir else 2)
+            texto.set_ellipsize(Pango.EllipsizeMode.NONE if expandir else Pango.EllipsizeMode.END)
+            botao.set_label("Ver menos" if expandir else "Ver mais")
+
+        texto.connect("size-allocate", ajustar_acao)
+        ver_mais.connect("clicked", alternar)
+        conteudo.pack_start(texto, False, False, 0)
+        conteudo.pack_start(ver_mais, False, False, 0)
 
     def abrir_chamado(self, _botao, link):
         try:
