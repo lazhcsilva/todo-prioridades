@@ -1,7 +1,13 @@
 from contextlib import closing
 import sqlite3
 
+from redmine import identidade_chamado
 from tarefas import Card, PRIORIDADES, ordem_execucao
+
+
+class ChamadoDuplicado(ValueError):
+    def __init__(self, numero):
+        super().__init__(f"O chamado #{numero} já está cadastrado.")
 
 
 class Tarefas:
@@ -66,19 +72,37 @@ class Tarefas:
         """)
         return sorted((Card(*linha) for linha in linhas), key=ordem_execucao)
 
+    @staticmethod
+    def verificar_chamado(conexao, titulo, numero, link, id_tarefa=None):
+        identidade = identidade_chamado(titulo, numero, link)
+        if not identidade:
+            return
+        linhas = conexao.execute("SELECT id, titulo, numero_chamado, link_chamado FROM tarefas")
+        for id_existente, titulo_existente, numero_existente, link_existente in linhas:
+            if id_existente != id_tarefa and identidade == identidade_chamado(
+                titulo_existente, numero_existente, link_existente
+            ):
+                raise ChamadoDuplicado(identidade)
+
     def criar(self, titulo, prioridade, descricao, data_criacao, prazo, numero, link, status):
-        self._executar("""
-            INSERT INTO tarefas (
-                titulo, prioridade, descricao, data_criacao, prazo,
-                numero_chamado, link_chamado, status_redmine
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (titulo, prioridade, descricao, data_criacao, prazo, numero, link, status))
+        with closing(sqlite3.connect(self.caminho)) as conexao, conexao:
+            conexao.execute("BEGIN IMMEDIATE")
+            self.verificar_chamado(conexao, titulo, numero, link)
+            conexao.execute("""
+                INSERT INTO tarefas (
+                    titulo, prioridade, descricao, data_criacao, prazo,
+                    numero_chamado, link_chamado, status_redmine
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (titulo, prioridade, descricao, data_criacao, prazo, numero, link, status))
 
     def editar(self, id_tarefa, titulo, prioridade, descricao, prazo, numero, link, status):
-        self._executar("""
-            UPDATE tarefas SET titulo = ?, prioridade = ?, descricao = ?, prazo = ?,
-                numero_chamado = ?, link_chamado = ?, status_redmine = ? WHERE id = ?
-        """, (titulo, prioridade, descricao, prazo, numero, link, status, id_tarefa))
+        with closing(sqlite3.connect(self.caminho)) as conexao, conexao:
+            conexao.execute("BEGIN IMMEDIATE")
+            self.verificar_chamado(conexao, titulo, numero, link, id_tarefa)
+            conexao.execute("""
+                UPDATE tarefas SET titulo = ?, prioridade = ?, descricao = ?, prazo = ?,
+                    numero_chamado = ?, link_chamado = ?, status_redmine = ? WHERE id = ?
+            """, (titulo, prioridade, descricao, prazo, numero, link, status, id_tarefa))
 
     def excluir(self, id_tarefa):
         self._executar("DELETE FROM tarefas WHERE id = ?", (id_tarefa,))
@@ -98,6 +122,13 @@ class Tarefas:
         self._executar("UPDATE tarefas SET motivo_antecipacao = NULL WHERE id = ?", (id_tarefa,))
 
     def substituir_todas(self, tarefas):
+        chamados = set()
+        for card in tarefas:
+            numero = identidade_chamado(card.titulo, card.numero_chamado, card.link_chamado)
+            if numero:
+                if numero in chamados:
+                    raise ChamadoDuplicado(numero)
+                chamados.add(numero)
         with closing(sqlite3.connect(self.caminho)) as conexao, conexao:
             conexao.execute("DELETE FROM tarefas")
             conexao.executemany("""

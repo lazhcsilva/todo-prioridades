@@ -15,6 +15,8 @@ def ativar(aplicativo):
         pasta = Path(GLib.get_user_data_dir()) / "todo-prioridades"
         pasta.mkdir(parents=True, exist_ok=True)
         janela = Janela(aplicativo, Tarefas(pasta / "tarefas.sqlite3"))
+        icone = Path(__file__).resolve().parent / "assets" / "icone.png"
+        janela.set_icon_from_file(str(icone))
         janela.show_all()
     janela.present()
 

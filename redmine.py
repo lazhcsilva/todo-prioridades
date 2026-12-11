@@ -45,3 +45,10 @@ def dados_do_chamado(titulo, numero, link):
     link = link_do_chamado(numero) if numero else link.strip()
     validar_chamado(numero, link)
     return numero, link
+
+
+def identidade_chamado(titulo, numero, link):
+    numero_do_link = link.removeprefix(URL_CHAMADO_REDMINE) if link.startswith(URL_CHAMADO_REDMINE) else ""
+    if not numero and numero_chamado_valido(numero_do_link):
+        numero = numero_do_link
+    return (numero or chamado_do_titulo(titulo)).lstrip("0")

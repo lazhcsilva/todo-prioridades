@@ -8,6 +8,7 @@ from gi.repository import GLib, Gtk, Pango
 
 import backup
 from redmine import STATUS_REDMINE, dados_do_chamado, link_do_chamado
+from repositorio import ChamadoDuplicado
 from tarefas import PRIORIDADES, definir_prazo, situacao_prazo
 
 FILTROS_PRAZO = ("Todos os prazos", "Vence hoje", "Atrasados")
@@ -304,9 +305,9 @@ class Janela(Gtk.ApplicationWindow):
     def desfazer_antecipacao(self, _botao, id_tarefa):
         self.salvar(self.tarefas.desfazer_antecipacao, id_tarefa)
 
-    def avisar(self, mensagem, detalhes, tipo):
+    def avisar(self, mensagem, detalhes, tipo, pai=None):
         aviso = Gtk.MessageDialog(
-            transient_for=self, modal=True, message_type=tipo,
+            transient_for=pai or self, modal=True, message_type=tipo,
             buttons=Gtk.ButtonsType.CLOSE, text=mensagem
         )
         aviso.format_secondary_text(detalhes)
@@ -359,11 +360,14 @@ class Janela(Gtk.ApplicationWindow):
             mensagem = "Backup restaurado." if restaurar else "Backup salvo."
             self.avisar(mensagem, caminho, Gtk.MessageType.INFO)
 
-    def salvar(self, operacao, *argumentos):
+    def salvar(self, operacao, *argumentos, pai=None):
         try:
             operacao(*argumentos)
+        except ChamadoDuplicado as erro:
+            self.avisar("Chamado duplicado", str(erro), Gtk.MessageType.WARNING, pai=pai)
+            return False
         except sqlite3.Error as erro:
-            self.avisar("Falha ao salvar a alteração.", str(erro), Gtk.MessageType.ERROR)
+            self.avisar("Falha ao salvar a alteração.", str(erro), Gtk.MessageType.ERROR, pai=pai)
             self.atualizar()
             return False
         self.atualizar()
@@ -456,21 +460,23 @@ class Janela(Gtk.ApplicationWindow):
             except ValueError:
                 self.avisar("Prazo inválido.", "Informe uma data no formato DD/MM/AAAA.", Gtk.MessageType.ERROR)
                 entrada_prazo.grab_focus()
+                continue
+            prioridade = escolha.get_active()
+            status_redmine = ("", *STATUS_REDMINE)[status_card.get_active()]
+            descricao = buffer.get_text(*buffer.get_bounds(), False).strip()
+            if not titulo:
+                continue
+            if id_tarefa is None:
+                salvo = self.salvar(self.tarefas.criar, titulo, prioridade, descricao, date.today().isoformat(),
+                                   novo_prazo, numero, link, status_redmine, pai=dialogo)
             else:
+                salvo = self.salvar(self.tarefas.editar, id_tarefa, titulo, prioridade, descricao,
+                                   novo_prazo, numero, link, status_redmine, pai=dialogo)
+            if salvo:
                 break
-        prioridade = escolha.get_active()
-        status_redmine = ("", *STATUS_REDMINE)[status_card.get_active()]
-        descricao = buffer.get_text(*buffer.get_bounds(), False).strip()
         dialogo.destroy()
 
-        if resposta == Gtk.ResponseType.OK and titulo:
-            if id_tarefa is None:
-                self.salvar(self.tarefas.criar, titulo, prioridade, descricao, date.today().isoformat(),
-                            novo_prazo, numero, link, status_redmine)
-            else:
-                self.salvar(self.tarefas.editar, id_tarefa, titulo, prioridade, descricao,
-                            novo_prazo, numero, link, status_redmine)
-        elif resposta == Gtk.ResponseType.REJECT and id_tarefa is not None:
+        if resposta == Gtk.ResponseType.REJECT and id_tarefa is not None:
             confirmacao = Gtk.MessageDialog(
                 transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
                 buttons=Gtk.ButtonsType.CANCEL, text="Excluir este card?"
