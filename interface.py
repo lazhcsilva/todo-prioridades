@@ -98,10 +98,10 @@ class Janela(Gtk.ApplicationWindow):
             if (busca and busca not in titulo.casefold() and busca not in descricao.casefold()
                     and not (busca_numero and busca_numero in numero)):
                 continue
-            card = Gtk.Frame(margin_bottom=10)
-            conteudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+            card = Gtk.Frame(margin_bottom=6)
+            conteudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=8)
             card.add(conteudo)
-            linha = Gtk.Box(spacing=12)
+            linha = Gtk.Box(spacing=8)
             conteudo.pack_start(linha, False, False, 0)
             concluir = Gtk.CheckButton(active=bool(concluida))
             concluir.set_tooltip_text("Marcar tarefa como concluída")
@@ -116,15 +116,26 @@ class Janela(Gtk.ApplicationWindow):
             estilo.insert(Pango.attr_weight_new(Pango.Weight.BOLD))
             nome.set_attributes(estilo)
             linha.pack_start(nome, True, True, 0)
-            editar = Gtk.Button(label="Editar")
+            acoes = Gtk.Box(spacing=2, valign=Gtk.Align.CENTER)
+            linha.pack_end(acoes, False, False, 0)
+            editar = self.botao_acao("document-edit-symbolic", "Editar")
             editar.connect("clicked", self.abrir_edicao, tarefa)
-            linha.pack_end(editar, False, False, 0)
+            acoes.pack_start(editar, False, False, 0)
+            if numero and not link:
+                link = link_do_chamado(numero)
+            if link:
+                abrir = self.botao_acao("external-link-symbolic", "Abrir no Redmine")
+                abrir.connect("clicked", self.abrir_chamado, link)
+                acoes.pack_start(abrir, False, False, 0)
+            if not concluida:
+                self.adicionar_acao_antecipacao(acoes, id_tarefa, motivo)
             prioridade_card = self.combo(PRIORIDADES, prioridade)
+            prioridade_card.set_valign(Gtk.Align.CENTER)
             prioridade_card.set_tooltip_text("Alterar prioridade")
             prioridade_card.get_accessible().set_name(f"Prioridade de {titulo}")
             prioridade_card.connect("changed", self.alterar_prioridade, id_tarefa)
             linha.pack_end(prioridade_card, False, False, 0)
-            linha.pack_end(Gtk.Label(label="Prioridade"), False, False, 0)
+            linha.pack_end(Gtk.Label(label="Prioridade", valign=Gtk.Align.CENTER), False, False, 0)
             if descricao:
                 texto = Gtk.Label(
                     label=descricao, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
@@ -132,27 +143,22 @@ class Janela(Gtk.ApplicationWindow):
                 )
                 conteudo.pack_start(texto, False, False, 0)
             criacao = date.fromisoformat(data_criacao).strftime("%d/%m/%Y") if data_criacao else "não registrada"
-            detalhes = Gtk.Label(label=f"Criação: {criacao}", xalign=0)
-            detalhes.get_style_context().add_class("dim-label")
-            conteudo.pack_start(detalhes, False, False, 0)
+            dados = [f"Criação: {criacao}"]
             if prazo is not None:
                 vencimento = date.fromisoformat(prazo).strftime("%d/%m/%Y")
-                texto_prazo = f"Prazo: {vencimento}"
+                dados.append(f"Prazo: {vencimento}")
                 if situacao:
-                    texto_prazo += f" · {'Vence hoje' if situacao == 1 else 'Atrasado'}"
-                conteudo.pack_start(Gtk.Label(label=texto_prazo, xalign=0), False, False, 0)
-            if status_redmine:
-                conteudo.pack_start(Gtk.Label(label=f"Redmine: {status_redmine}", xalign=0), False, False, 0)
+                    dados.append("Vence hoje" if situacao == 1 else "Atrasado")
             if numero:
-                conteudo.pack_start(Gtk.Label(label=f"Chamado #{numero}", xalign=0), False, False, 0)
-            if numero and not link:
-                link = link_do_chamado(numero)
-            if link:
-                abrir = Gtk.Button(label="Abrir no Redmine", halign=Gtk.Align.START)
-                abrir.connect("clicked", self.abrir_chamado, link)
-                conteudo.pack_start(abrir, False, False, 0)
-            if not concluida:
-                self.adicionar_acao_antecipacao(conteudo, id_tarefa, motivo)
+                dados.append(f"Chamado #{numero}")
+            if status_redmine:
+                dados.append(status_redmine)
+            if not concluida and motivo is not None:
+                dados.append(f"Passando na frente: {motivo}" if motivo else "Passando na frente")
+            detalhes = Gtk.Label(label="  ·  ".join(dados), xalign=0, wrap=True,
+                                 wrap_mode=Pango.WrapMode.WORD_CHAR)
+            detalhes.get_style_context().add_class("dim-label")
+            conteudo.pack_start(detalhes, False, False, 0)
             self.lista.add(card)
         pendentes = sum(not tarefa.concluida for tarefa in tarefas)
         self.contagem.set_text(f"Pendentes: {pendentes}  ·  Concluídas: {len(tarefas) - pendentes}")
@@ -164,18 +170,22 @@ class Janela(Gtk.ApplicationWindow):
         except GLib.Error as erro:
             self.avisar("Falha ao abrir o chamado.", erro.message, Gtk.MessageType.ERROR)
 
-    def adicionar_acao_antecipacao(self, conteudo, id_tarefa, motivo):
-        acao = Gtk.Button(halign=Gtk.Align.START)
+    @staticmethod
+    def botao_acao(icone, rotulo):
+        botao = Gtk.Button.new_from_icon_name(icone, Gtk.IconSize.BUTTON)
+        botao.set_relief(Gtk.ReliefStyle.NONE)
+        botao.set_tooltip_text(rotulo)
+        botao.get_accessible().set_name(rotulo)
+        return botao
+
+    def adicionar_acao_antecipacao(self, acoes, id_tarefa, motivo):
         if motivo is None:
-            acao.set_label("Passar na frente")
+            acao = self.botao_acao("go-up-symbolic", "Passar na frente")
             acao.connect("clicked", self.antecipar, id_tarefa)
         else:
-            texto = f"Passando na frente · {motivo}" if motivo else "Passando na frente"
-            destaque = Gtk.Label(label=texto, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
-            conteudo.pack_start(destaque, False, False, 0)
-            acao.set_label("Voltar à ordem por prioridade")
+            acao = self.botao_acao("edit-undo-symbolic", "Voltar à ordem por prioridade")
             acao.connect("clicked", self.desfazer_antecipacao, id_tarefa)
-        conteudo.pack_start(acao, False, False, 0)
+        acoes.pack_start(acao, False, False, 0)
 
     def antecipar(self, _botao, id_tarefa):
         dialogo = Gtk.Dialog(title="Passar na frente", transient_for=self, modal=True, default_width=390)
