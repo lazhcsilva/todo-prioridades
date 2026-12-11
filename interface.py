@@ -7,7 +7,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk, Pango
 
 import backup
-from redmine import STATUS_REDMINE, dados_do_chamado, link_do_chamado
+from redmine import STATUS_REDMINE, dados_do_chamado, link_do_chamado, numero_do_card
 from repositorio import ChamadoDuplicado
 from tarefas import PRIORIDADES, definir_prazo, situacao_prazo
 
@@ -162,11 +162,10 @@ class Janela(Gtk.ApplicationWindow):
             editar = self.botao_acao("document-edit-symbolic", "Editar")
             editar.connect("clicked", self.abrir_edicao, tarefa)
             acoes.pack_start(editar, False, False, 0)
-            if numero and not link:
-                link = link_do_chamado(numero)
-            if link:
+            numero = numero_do_card(titulo, numero, link)
+            if numero:
                 abrir = self.botao_acao("external-link-symbolic", "Abrir no Redmine")
-                abrir.connect("clicked", self.abrir_chamado, link)
+                abrir.connect("clicked", self.abrir_chamado, numero)
                 acoes.pack_start(abrir, False, False, 0)
             if not concluida:
                 self.adicionar_acao_antecipacao(acoes, id_tarefa, motivo)
@@ -259,11 +258,12 @@ class Janela(Gtk.ApplicationWindow):
         conteudo.pack_start(texto, False, False, 0)
         conteudo.pack_start(ver_mais, False, False, 0)
 
-    def abrir_chamado(self, _botao, link):
+    def abrir_chamado(self, _botao, numero):
         try:
+            link = link_do_chamado(numero)
             Gtk.show_uri_on_window(self, link, Gtk.get_current_event_time())
-        except GLib.Error as erro:
-            self.avisar("Falha ao abrir o chamado.", erro.message, Gtk.MessageType.ERROR)
+        except (GLib.Error, ValueError) as erro:
+            self.avisar("Falha ao abrir o chamado.", str(erro), Gtk.MessageType.ERROR)
 
     @staticmethod
     def botao_acao(icone, rotulo):
@@ -426,12 +426,9 @@ class Janela(Gtk.ApplicationWindow):
                           False, False, 0)
         campos.pack_start(entrada_prazo, False, False, 0)
         entrada_numero = Gtk.Entry(text=numero, activates_default=True, input_purpose=Gtk.InputPurpose.DIGITS)
-        entrada_link = Gtk.Entry(text=link, placeholder_text="https://…/issues/123",
-                                 activates_default=True, input_purpose=Gtk.InputPurpose.URL)
-        for rotulo, campo in (("Número do chamado (opcional)", entrada_numero),
-                              ("Link do Redmine (automático com número)", entrada_link)):
-            campos.pack_start(Gtk.Label(label=rotulo, xalign=0, mnemonic_widget=campo), False, False, 0)
-            campos.pack_start(campo, False, False, 0)
+        campos.pack_start(Gtk.Label(label="Número do chamado (opcional)", xalign=0, mnemonic_widget=entrada_numero),
+                          False, False, 0)
+        campos.pack_start(entrada_numero, False, False, 0)
         status_card = self.combo(("Sem status do Redmine", *STATUS_REDMINE),
                                  ("", *STATUS_REDMINE).index(status_redmine))
         campos.pack_start(Gtk.Label(label="Status do Redmine", xalign=0, mnemonic_widget=status_card),
@@ -449,13 +446,13 @@ class Janela(Gtk.ApplicationWindow):
             if resposta != Gtk.ResponseType.OK:
                 break
             try:
-                numero, link = dados_do_chamado(titulo, entrada_numero.get_text(), entrada_link.get_text())
+                numero, link_salvo = dados_do_chamado(titulo, entrada_numero.get_text(), link)
             except ValueError as erro:
                 self.avisar("Dados do chamado inválidos.", str(erro), Gtk.MessageType.ERROR)
                 continue
             valor = entrada_prazo.get_text().strip()
             try:
-                prazo_padrao = date.today().isoformat() if id_tarefa is None and not (numero or link) else None
+                prazo_padrao = date.today().isoformat() if id_tarefa is None and not numero else None
                 novo_prazo = definir_prazo(valor, prazo_padrao)
             except ValueError:
                 self.avisar("Prazo inválido.", "Informe uma data no formato DD/MM/AAAA.", Gtk.MessageType.ERROR)
@@ -468,10 +465,10 @@ class Janela(Gtk.ApplicationWindow):
                 continue
             if id_tarefa is None:
                 salvo = self.salvar(self.tarefas.criar, titulo, prioridade, descricao, date.today().isoformat(),
-                                   novo_prazo, numero, link, status_redmine, pai=dialogo)
+                                   novo_prazo, numero, link_salvo, status_redmine, pai=dialogo)
             else:
                 salvo = self.salvar(self.tarefas.editar, id_tarefa, titulo, prioridade, descricao,
-                                   novo_prazo, numero, link, status_redmine, pai=dialogo)
+                                   novo_prazo, numero, link_salvo, status_redmine, pai=dialogo)
             if salvo:
                 break
         dialogo.destroy()

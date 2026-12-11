@@ -13,8 +13,14 @@ def ativar(aplicativo):
     janela = aplicativo.get_active_window()
     if janela is None:
         pasta = Path(GLib.get_user_data_dir()) / "todo-prioridades"
-        pasta.mkdir(parents=True, exist_ok=True)
-        janela = Janela(aplicativo, Tarefas(pasta / "tarefas.sqlite3"))
+        banco = pasta / "tarefas.sqlite3"
+        if pasta.is_symlink() or banco.is_symlink():
+            raise OSError("O diretório de tarefas e o banco devem ser arquivos locais, sem links simbólicos.")
+        pasta.mkdir(mode=0o700, parents=True, exist_ok=True)
+        pasta.chmod(0o700)
+        tarefas = Tarefas(banco)
+        banco.chmod(0o600)
+        janela = Janela(aplicativo, tarefas)
         icone = Path(__file__).resolve().parent / "assets" / "icone.png"
         janela.set_icon_from_file(str(icone))
         janela.show_all()

@@ -7,10 +7,26 @@ from redmine import STATUS_REDMINE, validar_chamado
 from tarefas import Card, PRIORIDADES
 
 
+LIMITE_BACKUP_BYTES = 16 * 1024 * 1024
+LIMITE_CARDS = 10_000
+LIMITES_TEXTO = {
+    "titulo": 180,
+    "descricao": 32_768,
+    "motivo_antecipacao": 2_048,
+    "numero_chamado": 64,
+    "link_chamado": 2_048,
+}
+
+
 def exportar(repositorio, destino):
     if destino.exists() and destino.samefile(repositorio.caminho):
         raise ValueError("Escolha um arquivo diferente do banco de tarefas.")
-    dados = {"formato": "todo-prioridades", "versao": 4, "tarefas": repositorio.listar()}
+    tarefas = repositorio.listar()
+    if len(tarefas) > LIMITE_CARDS:
+        raise ValueError("O backup excede o limite de 10.000 cards.")
+    for card in tarefas:
+        validar_tamanho_campos(card)
+    dados = {"formato": "todo-prioridades", "versao": 4, "tarefas": tarefas}
     temporario = None
     try:
         with NamedTemporaryFile(
@@ -18,6 +34,8 @@ def exportar(repositorio, destino):
         ) as arquivo:
             temporario = Path(arquivo.name)
             json.dump(dados, arquivo, ensure_ascii=False, indent=2)
+        if temporario.stat().st_size > LIMITE_BACKUP_BYTES:
+            raise ValueError("O backup excede o limite de 16 MiB.")
         temporario.replace(destino)
     finally:
         if temporario is not None:
@@ -28,11 +46,23 @@ def restaurar(repositorio, origem):
 
 
 def ler_backup(origem):
-    dados = json.loads(origem.read_text(encoding="utf-8"))
+    if not origem.is_file():
+        raise ValueError("Selecione um arquivo JSON de backup.")
+    with origem.open("rb") as arquivo:
+        conteudo = arquivo.read(LIMITE_BACKUP_BYTES + 1)
+    if len(conteudo) > LIMITE_BACKUP_BYTES:
+        raise ValueError("O backup excede o limite de 16 MiB.")
+    try:
+        dados = json.loads(conteudo.decode("utf-8"))
+    except RecursionError as erro:
+        raise ValueError("O backup contém dados aninhados em excesso.") from erro
     if (not isinstance(dados, dict) or dados.get("formato") != "todo-prioridades"
             or type(dados.get("versao")) is not int or dados["versao"] not in (1, 2, 3, 4)
             or not isinstance(dados.get("tarefas"), list)):
         raise ValueError("O arquivo não é um backup compatível do aplicativo.")
+
+    if len(dados["tarefas"]) > LIMITE_CARDS:
+        raise ValueError("O backup excede o limite de 10.000 cards.")
 
     versao = dados["versao"]
     tarefas = []
@@ -63,5 +93,14 @@ def ler_backup(origem):
             ):
                 raise ValueError("O backup contém uma data inválida.")
         ids.add(id_tarefa)
-        tarefas.append(Card(*tarefa))
+        card = Card(*tarefa)
+        validar_tamanho_campos(card)
+        tarefas.append(card)
     return tarefas
+
+
+def validar_tamanho_campos(card):
+    for campo, limite in LIMITES_TEXTO.items():
+        valor = getattr(card, campo)
+        if valor is not None and len(valor) > limite:
+            raise ValueError(f"O campo {campo} excede o limite de {limite} caracteres.")

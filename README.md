@@ -36,13 +36,13 @@ Clique em **Passar na frente** para mover um card pendente à frente dos demais 
 
 Digite apenas o número do chamado no título, por exemplo `12345` ou `#12345`, para gerar o link do Redmine automaticamente. Se quiser um título descritivo, informe o número no campo **Número do chamado**. Um novo afazer em texto sem chamado recebe prazo para hoje quando o prazo está em branco. Você pode informar outra data ao criar o afazer ou alterar o prazo depois.
 
-Use a busca para localizar um chamado pelo número, com ou sem `#`. **Abrir no Redmine** abre o endereço no navegador, onde continuam o login e a autenticação de dois fatores.
+Use a busca para localizar um chamado pelo número, com ou sem `#`. **Abrir no Redmine** monta o endereço oficial a partir do número do chamado e abre o navegador, onde continuam o login e a autenticação de dois fatores. Endereços externos de cards antigos ou importados não são usados para abrir chamados.
 
 O **Status do Redmine** é preenchido manualmente no card e pode ser filtrado junto com a prioridade. Por exemplo, selecione **Retornando Informação** e **2** para ver apenas os chamados nessa situação com prioridade 2. Use **Passar na frente** para antecipar um retorno quando necessário.
 
 ## Backup e restauração
 
-No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação.
+No menu **Backup**, selecione **Salvar backup…** para exportar todos os cards em um arquivo JSON. Para usar a cópia em outra máquina, selecione **Restaurar backup…** e abra o arquivo. A restauração substitui todos os cards locais após confirmação. Os backups JSON têm limite de 16 MiB, 10.000 cards e limites de tamanho para campos de texto. O aplicativo restringe o acesso à pasta de dados e ao banco ao usuário atual. Novos backups também são salvos com permissões privadas.
 
 ## Estrutura do projeto
 
