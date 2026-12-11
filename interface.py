@@ -1,3 +1,4 @@
+from collections import Counter
 from colorsys import hls_to_rgb
 from datetime import date
 from pathlib import Path
@@ -18,6 +19,7 @@ from sla import ordem_sla
 from tarefas import PRIORIDADES, ler_data, situacao_prazo
 
 FILTROS_PRAZO = ("Todos os prazos", "Vence hoje", "Atrasados")
+OPCOES_STATUS_REDMINE = ("Todos os status do Redmine", "Sem status do Redmine", *STATUS_REDMINE)
 
 
 CORES_STATUS_REDMINE = {
@@ -58,6 +60,8 @@ CSS_ETIQUETAS = """
 .card-atrasado { color: @error_color; }
 .card-hoje { color: @warning_color; }
 .card-antecipado { color: @theme_selected_bg_color; }
+.status-sem-classificacao { color: #FFFFFF; background-color: #4B5563; }
+.etiqueta-contagem { padding: 4px 9px; }
 """ + "".join(
     f".status-redmine-{classe} {{ color: #FFFFFF; background-color: {cor}; }}\n"
     for classe, cor in CORES_STATUS_REDMINE.values()
@@ -113,9 +117,9 @@ class Janela(Gtk.ApplicationWindow):
             filtros.pack_start(filtro, False, False, 0)
             filtro.connect("changed", self.atualizar)
 
-        self.filtro_redmine = self.combo(("Todos os status do Redmine", "Sem status do Redmine", *STATUS_REDMINE))
+        self.filtro_redmine = self.combo(OPCOES_STATUS_REDMINE)
         self.filtro_redmine.get_accessible().set_name("Filtrar por status do Redmine")
-        self.filtro_redmine.connect("changed", self.atualizar)
+        self.evento_redmine = self.filtro_redmine.connect("changed", self.atualizar)
         filtros_cliente = Gtk.Box(spacing=8)
         painel.pack_start(filtros_cliente, False, False, 0)
         filtros_cliente.pack_start(self.filtro_redmine, True, True, 0)
@@ -127,6 +131,15 @@ class Janela(Gtk.ApplicationWindow):
         self.visao_sla = Gtk.ToggleButton(label=nome_visao)
         self.visao_sla.connect("toggled", self.alternar_visao_sla)
         filtros_cliente.pack_start(self.visao_sla, False, False, 0)
+
+        secao_status = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        titulo_status = Gtk.Label(label="Cards por status", xalign=0)
+        secao_status.pack_start(titulo_status, False, False, 0)
+        self.resumo_status = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,
+                                        homogeneous=True, row_spacing=4, column_spacing=6,
+                                        max_children_per_line=len(STATUS_REDMINE) + 1)
+        secao_status.pack_start(self.resumo_status, False, False, 0)
+        painel.pack_start(secao_status, False, False, 0)
 
         rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         painel.pack_start(rolagem, True, True, 0)
@@ -212,13 +225,12 @@ class Janela(Gtk.ApplicationWindow):
         filtro_redmine = self.filtro_redmine.get_active()
         hoje = date.today().isoformat()
         concluidas = []
+        contagem_status = Counter()
         for tarefa in cards:
             cliente_id = f"cliente:{tarefa.cliente}" if tarefa.cliente else "sem"
             if filtro_cliente not in ("todos", cliente_id):
                 continue
             id_tarefa, titulo, prioridade, concluida, descricao, data_criacao, prazo, motivo, numero, link, status_redmine = tarefa[:11]
-            if filtro_redmine and status_redmine != ("", *STATUS_REDMINE)[filtro_redmine - 1]:
-                continue
             if status and concluida != status - 1:
                 continue
             if filtro and prioridade != filtro - 1:
@@ -228,6 +240,9 @@ class Janela(Gtk.ApplicationWindow):
                 continue
             if (busca and busca not in titulo.casefold() and busca not in descricao.casefold()
                     and not (busca_numero and busca_numero in numero)):
+                continue
+            contagem_status[status_redmine] += 1
+            if filtro_redmine and status_redmine != ("", *STATUS_REDMINE)[filtro_redmine - 1]:
                 continue
             card = Gtk.Frame(margin_bottom=6)
             conteudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=8)
@@ -319,10 +334,37 @@ class Janela(Gtk.ApplicationWindow):
                 grupo.pack_start(card, False, False, 0)
             secao.add(grupo)
             self.lista.add(secao)
+        self.atualizar_contagem_status(contagem_status)
         pendentes = sum(not tarefa.concluida for tarefa in tarefas)
         self.contagem.set_text(f"Pendentes: {pendentes}  ·  Concluídas: {len(tarefas) - pendentes}")
         self.atualizar_tempo()
         self.lista.show_all()
+
+    def atualizar_contagem_status(self, contagem):
+        quantidades = (sum(contagem.values()), contagem[""], *(contagem[s] for s in STATUS_REDMINE))
+        seletor = self.filtro_redmine
+        seletor.handler_block(self.evento_redmine)
+        try:
+            for linha, rotulo, total in zip(seletor.get_model(), OPCOES_STATUS_REDMINE, quantidades):
+                texto = f"{rotulo} ({total})"
+                if linha[0] != texto:
+                    linha[0] = texto
+        finally:
+            seletor.handler_unblock(self.evento_redmine)
+
+        for item in self.resumo_status.get_children():
+            self.resumo_status.remove(item)
+        for status in ("", *STATUS_REDMINE):
+            total = contagem[status]
+            rotulo = status or "Sem status"
+            classe = f"status-redmine-{CORES_STATUS_REDMINE[status][0]}" if status else "status-sem-classificacao"
+            etiqueta = self.etiqueta(f"{rotulo} · {total}", classe)
+            etiqueta.set_halign(Gtk.Align.FILL)
+            etiqueta.set_valign(Gtk.Align.FILL)
+            etiqueta.set_justify(Gtk.Justification.CENTER)
+            etiqueta.get_style_context().add_class("etiqueta-contagem")
+            self.resumo_status.add(etiqueta)
+        self.resumo_status.show_all()
 
     def adicionar_tempo(self, conteudo, card, periodos):
         linha = Gtk.Box(spacing=4)
